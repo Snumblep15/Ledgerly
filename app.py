@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import html
 import json
@@ -8,7 +9,10 @@ import streamlit as st
 
 from invoice_workflow import process_uploaded_invoice
 
-HISTORY_PATH = Path(__file__).resolve().parent / "data" / "invoice_history.json"
+DATA_DIR = Path(__file__).resolve().parent / "data"
+HISTORY_PATH = DATA_DIR / "invoice_history.json"
+VENDORS_PATH = DATA_DIR / "vendors.csv"
+PURCHASE_ORDERS_PATH = DATA_DIR / "purchase_orders.csv"
 DECISIONS = ("Approved", "Pending Review", "Rejected")
 
 st.set_page_config(
@@ -21,39 +25,143 @@ st.set_page_config(
 st.markdown(
     """
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
     :root {
-        --ledgerly-ink: #172337;
-        --ledgerly-muted: #637187;
-        --ledgerly-line: #e4e9f0;
-        --ledgerly-blue: #425fba;
-        --ledgerly-blue-soft: #edf1fb;
-        --ledgerly-canvas: #f6f8fb;
+        --ledgerly-ink: #20213d;
+        --ledgerly-muted: #6f718b;
+        --ledgerly-line: #e3ebe5;
+        --ledgerly-blue: #6558e8;
+        --ledgerly-blue-deep: #5144d4;
+        --ledgerly-blue-soft: #f0edff;
+        --ledgerly-navy: #171b3d;
+        --ledgerly-canvas: #f1f7f3;
+        --ledgerly-font: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --ledgerly-teal: #16b8a6;
+        --ledgerly-coral: #f49a55;
+        --ledgerly-violet: #a78bfa;
         --ledgerly-green: #23734c;
         --ledgerly-green-soft: #edf7f1;
         --ledgerly-amber: #8b6415;
         --ledgerly-amber-soft: #fff7e8;
         --ledgerly-red: #a3403b;
         --ledgerly-red-soft: #fff1f0;
+        --ledgerly-shadow: 0 10px 28px rgba(35, 31, 71, .065);
+    }
+    [data-testid="stAppViewContainer"] {
+        background: var(--ledgerly-canvas);
+        font-family: var(--ledgerly-font);
+    }
+    [data-testid="stMainBlockContainer"],
+    [data-testid="stSidebar"] { font-family: var(--ledgerly-font); }
+    [data-testid="stAppViewContainer"] h1,
+    [data-testid="stAppViewContainer"] h2,
+    [data-testid="stAppViewContainer"] h3,
+    [data-testid="stAppViewContainer"] p,
+    [data-testid="stAppViewContainer"] label,
+    [data-testid="stAppViewContainer"] button,
+    [data-testid="stAppViewContainer"] input,
+    [data-testid="stAppViewContainer"] textarea,
+    [data-testid="stAppViewContainer"] th,
+    [data-testid="stAppViewContainer"] td,
+    [data-testid="stSidebar"] button {
+        font-family: var(--ledgerly-font);
+    }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1480px;
+        padding-bottom: 3rem;
+        padding-top: 1.7rem;
     }
     .ledgerly-page, .ledgerly-sidebar, .ledgerly-page * {
         box-sizing: border-box;
-        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: var(--ledgerly-font);
     }
+    [data-testid="stMain"] button,
+    [data-testid="stSidebar"] button { font-family: var(--ledgerly-font); }
     .ledgerly-page { color: var(--ledgerly-ink); width: 100%; }
-    .ledgerly-header { margin: 0 0 1.25rem; }
+    .ledgerly-header {
+        border-bottom: 1px solid #e9e6f1;
+        margin: 0 0 1.35rem;
+        padding: 0 0 1rem;
+    }
     .ledgerly-title {
         color: var(--ledgerly-ink);
-        font-size: 1.55rem;
-        font-weight: 680;
-        letter-spacing: -.035em;
+        font-size: 1.72rem;
+        font-weight: 720;
+        letter-spacing: -.045em;
         line-height: 1.2;
         margin: 0;
     }
     .ledgerly-subtitle {
         color: var(--ledgerly-muted);
-        font-size: .91rem;
+        font-size: .88rem;
         line-height: 1.45;
-        margin: .38rem 0 0;
+        margin: .42rem 0 0;
+    }
+    .st-key-ledgerly_hero {
+        align-items: center;
+        background:
+            radial-gradient(circle at 86% 18%, rgba(22, 184, 166, .2), transparent 24%),
+            linear-gradient(118deg, #171b3d 0%, #292855 58%, #4b3f9f 100%);
+        border: 1px solid rgba(167, 139, 250, .25);
+        border-radius: 22px;
+        box-shadow: 0 20px 48px rgba(23, 27, 61, .18);
+        color: #fff;
+        display: grid;
+        gap: 1rem 2rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        margin: 0 0 1.3rem;
+        overflow: hidden;
+        padding: 1.8rem 2rem;
+        position: relative;
+    }
+    .ledgerly-hero-copy { min-width: 0; }
+    .ledgerly-hero-eyebrow {
+        color: #8de0d4;
+        font-size: .68rem;
+        font-weight: 750;
+        letter-spacing: .16em;
+        margin: 0 0 .75rem;
+    }
+    .ledgerly-hero-title {
+        color: #fff;
+        font-size: clamp(2.5rem, 5vw, 4rem);
+        font-weight: 760;
+        letter-spacing: -.075em;
+        line-height: .98;
+        margin: 0;
+    }
+    .ledgerly-hero-tagline {
+        color: #e5e2ff;
+        font-size: 1.25rem;
+        font-weight: 560;
+        letter-spacing: -.025em;
+        margin: .7rem 0 .35rem;
+    }
+    .ledgerly-hero-description {
+        color: #c7c7df;
+        font-size: .87rem;
+        line-height: 1.55;
+        margin: 0;
+        max-width: 43rem;
+    }
+    .st-key-ledgerly_hero .stButton button {
+        background: #fff !important;
+        border: 1px solid rgba(255, 255, 255, .8) !important;
+        border-radius: 11px !important;
+        box-shadow: 0 8px 22px rgba(12, 14, 38, .2) !important;
+        color: #28254f !important;
+        font-weight: 700 !important;
+        min-height: 2.9rem !important;
+        padding: .72rem 1.05rem !important;
+        white-space: nowrap;
+    }
+    .st-key-ledgerly_hero .stButton button:hover {
+        background: #f0edff !important;
+        border-color: #d4ccff !important;
+        color: #322a8b !important;
+        transform: translateY(-1px);
     }
     .ledgerly-kpis {
         display: grid;
@@ -65,23 +173,37 @@ st.markdown(
     .ledgerly-upload-card {
         background: #fff;
         border: 1px solid var(--ledgerly-line);
-        border-radius: 10px;
-        box-shadow: 0 2px 7px rgba(21, 38, 62, .035);
+        border-radius: 15px;
+        box-shadow: var(--ledgerly-shadow);
     }
-    .ledgerly-kpi { min-height: 112px; padding: .95rem 1rem; }
+    .ledgerly-kpi {
+        border-top: 3px solid #dbe4fb;
+        min-height: 120px;
+        padding: 1rem 1.05rem;
+        transition: box-shadow .18s ease, transform .18s ease;
+    }
+    .ledgerly-kpi:hover {
+        box-shadow: 0 15px 32px rgba(35, 31, 71, .11);
+        transform: translateY(-2px);
+    }
+    .ledgerly-kpi:nth-child(1) { border-top-color: var(--ledgerly-violet); }
+    .ledgerly-kpi:nth-child(2) { border-top-color: var(--ledgerly-teal); }
+    .ledgerly-kpi:nth-child(3) { border-top-color: var(--ledgerly-coral); }
+    .ledgerly-kpi:nth-child(4) { border-top-color: #e47b78; }
     .ledgerly-kpi-top {
         align-items: center;
         color: var(--ledgerly-muted);
         display: flex;
-        font-size: .78rem;
+        font-size: .76rem;
         font-weight: 600;
         justify-content: space-between;
         gap: .5rem;
     }
     .ledgerly-kpi-icon {
         align-items: center;
-        background: #f0f3f8;
-        border-radius: 7px;
+        background: var(--ledgerly-blue-soft);
+        border: 1px solid #e4dfff;
+        border-radius: 9px;
         color: var(--ledgerly-blue);
         display: inline-flex;
         font-size: .9rem;
@@ -95,34 +217,46 @@ st.markdown(
     .ledgerly-kpi-icon.rejected { background: var(--ledgerly-red-soft); color: var(--ledgerly-red); }
     .ledgerly-kpi-value {
         color: var(--ledgerly-ink);
-        font-size: 1.7rem;
+        font-size: 1.85rem;
         font-variant-numeric: tabular-nums;
         font-weight: 680;
         letter-spacing: -.04em;
         line-height: 1;
-        margin-top: .8rem;
+        margin-top: .9rem;
     }
-    .ledgerly-dashboard-grid {
+    .st-key-ledgerly_dashboard_grid {
         display: grid;
         gap: .9rem;
         grid-template-columns: minmax(0, 1.7fr) minmax(260px, .85fr);
     }
-    .ledgerly-panel { min-width: 0; padding: 1rem; }
+    .ledgerly-panel { min-width: 0; padding: 1.1rem; }
+    .st-key-ledgerly_activity_panel,
+    .st-key-ledgerly_breakdown_panel { min-width: 0; }
+    .st-key-ledgerly_breakdown_panel {
+        background: #fff;
+        border: 1px solid var(--ledgerly-line);
+        border-radius: 15px;
+        box-shadow: var(--ledgerly-shadow);
+        padding: 1.1rem;
+    }
     .ledgerly-panel-heading {
         align-items: flex-start;
         display: flex;
         justify-content: space-between;
         gap: .75rem;
-        margin-bottom: .85rem;
+        margin-bottom: .95rem;
     }
     .ledgerly-panel-title {
         color: var(--ledgerly-ink);
-        font-size: .98rem;
+        font-size: 1rem;
         font-weight: 650;
         line-height: 1.3;
         margin: 0;
     }
     .ledgerly-table-wrap {
+        background: #fff;
+        border: 1px solid var(--ledgerly-line);
+        border-radius: 11px;
         max-width: 100%;
         overflow-x: auto;
         overscroll-behavior-x: contain;
@@ -130,31 +264,35 @@ st.markdown(
     }
     .ledgerly-table {
         background: #fff;
-        border-collapse: collapse;
+        border-collapse: separate;
+        border-spacing: 0;
         color: var(--ledgerly-ink);
         font-size: .82rem;
         min-width: 650px;
         width: 100%;
     }
     .ledgerly-table th {
-        background: #f7f9fc;
+        background: #f5f7fb;
         border-bottom: 1px solid var(--ledgerly-line);
-        color: #596980;
+        color: #53627a;
         font-size: .69rem;
         font-weight: 700;
         letter-spacing: .045em;
-        padding: .63rem .65rem;
+        padding: .72rem .7rem;
         text-align: left;
         text-transform: uppercase;
         white-space: nowrap;
     }
     .ledgerly-table td {
         background: #fff;
-        border-bottom: 1px solid #edf0f4;
+        border-bottom: 1px solid #edf1f6;
         color: var(--ledgerly-ink);
         line-height: 1.4;
-        padding: .68rem .65rem;
+        padding: .72rem .7rem;
         vertical-align: middle;
+    }
+    .ledgerly-table tbody tr:not(.ledgerly-history-summary-row):hover td {
+        background: #f8faff;
     }
     .ledgerly-table tbody tr:last-child td { border-bottom: 0; }
     .ledgerly-table .numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -195,19 +333,20 @@ st.markdown(
     .ledgerly-status.approved { background: var(--ledgerly-green-soft); border-color: #d4eadd; color: var(--ledgerly-green); }
     .ledgerly-status.review { background: var(--ledgerly-amber-soft); border-color: #f1e0b9; color: var(--ledgerly-amber); }
     .ledgerly-status.rejected { background: var(--ledgerly-red-soft); border-color: #f0d6d3; color: var(--ledgerly-red); }
+    .ledgerly-status.open { background: #e9f8f5; border-color: #c7eee7; color: #0e7468; }
     .ledgerly-status.unknown { background: #f0f3f7; border-color: #e1e6ed; color: #596980; }
     .ledgerly-history-summary-row td {
-        background: #f8fafc;
-        padding: .5rem .75rem;
+        background: #f7f9fc;
+        padding: .55rem .75rem;
     }
     .ledgerly-history-decision-card {
         align-items: center;
         border: 1px solid var(--ledgerly-line);
-        border-radius: 8px;
+        border-radius: 10px;
         display: grid;
-        gap: .7rem;
-        grid-template-columns: 11rem minmax(0, 1fr);
-        padding: .55rem .7rem;
+        gap: .85rem;
+        grid-template-columns: 12rem minmax(0, 1fr);
+        padding: .68rem .8rem;
     }
     .ledgerly-history-decision-card.approved {
         background: #fbfefc;
@@ -229,7 +368,7 @@ st.markdown(
     }
     .ledgerly-history-decision-title {
         color: var(--ledgerly-ink);
-        font-size: .76rem;
+        font-size: .79rem;
         font-weight: 700;
     }
     .ledgerly-history-decision-items {
@@ -241,7 +380,7 @@ st.markdown(
         align-items: flex-start;
         color: #48576b;
         display: flex;
-        font-size: .74rem;
+        font-size: .76rem;
         gap: .42rem;
         line-height: 1.4;
         min-width: 0;
@@ -322,49 +461,83 @@ st.markdown(
     .ledgerly-legend-dot.review { background: #d2a03b; }
     .ledgerly-legend-dot.rejected { background: #c35a54; }
     .ledgerly-legend-dot.unknown { background: #9aa7b7; }
-    .ledgerly-action:focus-visible,
-    .st-key-ledgerly_sidebar_nav button:focus-visible {
+    .st-key-ledgerly_sidebar_nav button:focus-visible,
+    .st-key-ledgerly_breakdown_process button:focus-visible {
         outline: 3px solid #91a9e2;
         outline-offset: 2px;
     }
-    .ledgerly-action {
+    .st-key-ledgerly_breakdown_process { margin-top: .75rem; }
+    .st-key-ledgerly_breakdown_process button {
         align-items: center;
-        background: #f5f7fc;
-        border: 1px solid #e0e6f3;
-        border-radius: 9px;
-        color: var(--ledgerly-ink);
+        background: linear-gradient(105deg, #f3f0ff, #eef9f7) !important;
+        border: 1px solid #e4e0f7 !important;
+        border-radius: 11px !important;
+        box-shadow: none !important;
+        color: var(--ledgerly-ink) !important;
         display: flex;
         justify-content: space-between;
-        gap: .8rem;
-        margin-top: .75rem;
-        padding: .7rem .8rem;
-        text-decoration: none !important;
+        padding: .7rem .8rem !important;
+        transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+        width: 100%;
     }
-    .ledgerly-action:hover { background: #eef2fa; border-color: #cbd6ed; }
-    .ledgerly-action-title { color: var(--ledgerly-ink); font-size: .84rem; font-weight: 650; }
-    .ledgerly-action-arrow { color: var(--ledgerly-blue); font-size: 1.2rem; font-weight: 650; }
-    .ledgerly-sidebar { color: var(--ledgerly-ink); padding: .2rem .15rem; }
+    .st-key-ledgerly_breakdown_process button:hover {
+        border-color: #c8c0f2 !important;
+        box-shadow: 0 8px 20px rgba(81, 68, 212, .1) !important;
+        color: var(--ledgerly-ink) !important;
+        transform: translateY(-1px);
+    }
+    .st-key-ledgerly_breakdown_process button p {
+        color: var(--ledgerly-ink);
+        font-size: .84rem;
+        font-weight: 650;
+        margin: 0;
+        text-align: left;
+    }
+    .st-key-ledgerly_breakdown_process button::after {
+        color: var(--ledgerly-blue);
+        content: "→";
+        font-size: 1.2rem;
+        font-weight: 650;
+    }
+    [data-testid="stSidebar"],
+    [data-testid="stSidebar"] > div,
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+        background: var(--ledgerly-navy) !important;
+    }
+    [data-testid="stSidebar"] {
+        border-right: 1px solid #26354d;
+    }
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+        padding-top: 1.15rem;
+    }
+    .ledgerly-sidebar { color: #f4f7fc; padding: .35rem .3rem; }
     .ledgerly-brand {
         align-items: center;
-        color: var(--ledgerly-ink);
+        color: #f4f3ff;
         display: flex;
-        font-size: 1.22rem;
-        font-weight: 740;
+        font-size: 1.25rem;
+        font-weight: 720;
         gap: .58rem;
         letter-spacing: -.045em;
-        margin: .2rem 0 1.2rem;
+        margin: .2rem 0 1.5rem;
     }
     .ledgerly-brand-mark {
         align-items: center;
-        background: #eaf0fc;
-        border: 1px solid #dbe4f8;
-        border-radius: 8px;
+        background: #1b2b47;
+        border: 1px solid #344766;
+        border-radius: 9px;
         display: inline-flex;
         height: 2rem;
         justify-content: center;
         flex: 0 0 2rem;
         width: 2rem;
     }
+    .ledgerly-brand > span:last-child {
+        letter-spacing: .075em;
+        text-transform: uppercase;
+    }
+    .ledgerly-brand-mark svg path:first-child { stroke: #f4f3ff !important; }
+    .ledgerly-brand-mark svg path:last-child { stroke: #a78bfa !important; }
     .ledgerly-brand-mark svg {
         display: block;
         height: 1.35rem;
@@ -374,25 +547,66 @@ st.markdown(
     .st-key-ledgerly_sidebar_nav button {
         background: transparent !important;
         border: 1px solid transparent !important;
-        border-radius: 7px !important;
+        border-radius: 9px !important;
         box-shadow: none !important;
-        color: #46566b !important;
-        font-size: .86rem !important;
+        color: #c0cada !important;
+        font-size: .87rem !important;
         font-weight: 550 !important;
         justify-content: flex-start !important;
-        min-height: 2.45rem !important;
-        padding: .55rem .65rem !important;
+        min-height: 2.65rem !important;
+        padding: .62rem .72rem !important;
         text-align: left !important;
         width: 100% !important;
     }
     .st-key-ledgerly_sidebar_nav button:hover {
-        background: #eef2f7 !important;
-        color: var(--ledgerly-ink) !important;
+        background: #1a2a44 !important;
+        border-color: #2a3d5b !important;
+        color: #fff !important;
     }
     .st-key-ledgerly_sidebar_nav_active button {
-        background: #edf1fb !important;
-        color: #304d9e !important;
+        background: #302d62 !important;
+        border-color: #514c8a !important;
+        box-shadow: inset 3px 0 0 var(--ledgerly-violet) !important;
+        color: #fff !important;
         font-weight: 650 !important;
+    }
+    .st-key-ledgerly_sidebar_nav button:focus-visible {
+        outline: 2px solid #9cb2f5 !important;
+        outline-offset: 2px;
+    }
+    [data-testid="stMain"] .stButton button {
+        border-radius: 9px;
+        font-weight: 620;
+        min-height: 2.55rem;
+        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    [data-testid="stMain"] .stButton button:hover {
+        border-color: #aab9d9;
+        color: #304f9f;
+        transform: translateY(-1px);
+    }
+    [data-testid="stMain"] .stButton button[kind="primary"] {
+        background: var(--ledgerly-blue-deep);
+        border-color: var(--ledgerly-blue-deep);
+        color: #fff;
+    }
+    [data-testid="stMain"] .stButton button[kind="primary"]:hover {
+        background: #304eaa;
+        border-color: #304eaa;
+        color: #fff;
+    }
+    [data-testid="stMain"] input,
+    [data-testid="stMain"] textarea {
+        border-radius: 9px !important;
+    }
+    [data-testid="stMain"] [data-testid="stFileUploaderDropzone"] {
+        background: #fbfcff;
+        border: 1px dashed #b8c5da;
+        border-radius: 12px;
+    }
+    [data-testid="stMain"] [data-testid="stFileUploaderDropzone"]:hover {
+        border-color: var(--ledgerly-blue);
+        background: #f6f3ff;
     }
     .ledgerly-attention-table { font-size: .79rem; min-width: 0; table-layout: fixed; }
     .ledgerly-attention-table th { padding: .55rem .6rem; }
@@ -404,9 +618,9 @@ st.markdown(
     .ledgerly-attention-reason + .ledgerly-attention-reason { margin-top: .3rem; }
     .ledgerly-attention-empty {
         align-items: center;
-        background: #f8fafc;
-        border: 1px solid #e9edf2;
-        border-radius: 8px;
+        background: #f6f8fb;
+        border: 1px solid #e6ebf2;
+        border-radius: 10px;
         color: #536278;
         display: flex;
         font-size: .82rem;
@@ -434,18 +648,18 @@ st.markdown(
     }
     .ledgerly-detail-grid {
         display: grid;
-        gap: .8rem;
+        gap: .9rem;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        margin: .9rem 0;
+        margin: 1rem 0;
     }
-    .ledgerly-detail-card { min-width: 0; padding: .95rem 1rem; }
+    .ledgerly-detail-card { min-width: 0; padding: 1.05rem 1.1rem; }
     .ledgerly-detail-title {
-        border-bottom: 1px solid #edf0f4;
+        border-bottom: 1px solid #e9edf3;
         color: var(--ledgerly-ink);
-        font-size: .88rem;
-        font-weight: 650;
-        margin: 0 0 .65rem;
-        padding-bottom: .62rem;
+        font-size: .9rem;
+        font-weight: 680;
+        margin: 0 0 .75rem;
+        padding-bottom: .68rem;
     }
     .ledgerly-fields {
         display: grid;
@@ -454,28 +668,29 @@ st.markdown(
     }
     .ledgerly-field { min-width: 0; }
     .ledgerly-field-label {
-        color: #596980;
+        color: #5d6d83;
         font-size: .72rem;
         font-weight: 600;
         margin-bottom: .18rem;
     }
     .ledgerly-field-value {
         color: var(--ledgerly-ink);
-        font-size: .84rem;
-        font-weight: 560;
+        font-size: .86rem;
+        font-weight: 620;
         overflow-wrap: anywhere;
     }
-    .ledgerly-confidence { color: #758399; font-size: .67rem; margin-top: .14rem; }
+    .ledgerly-confidence { color: #77869b; font-size: .68rem; margin-top: .18rem; }
     .ledgerly-section-title {
         color: var(--ledgerly-ink);
-        font-size: .96rem;
-        font-weight: 650;
-        margin: 1rem 0 .55rem;
+        font-size: 1rem;
+        font-weight: 680;
+        margin: 1.2rem 0 .65rem;
     }
     .ledgerly-decision-card {
         border-left: 4px solid #8290a2;
-        margin: .8rem 0;
-        padding: .9rem 1rem;
+        border-radius: 12px;
+        margin: .9rem 0;
+        padding: 1.05rem 1.15rem;
     }
     .ledgerly-decision-card.approved { background: #fbfefc; border-left-color: #32845a; }
     .ledgerly-decision-card.review { background: #fffdf8; border-left-color: #d2a03b; }
@@ -487,22 +702,22 @@ st.markdown(
         gap: .55rem;
         justify-content: space-between;
     }
-    .ledgerly-decision-heading { color: var(--ledgerly-ink); font-size: .92rem; font-weight: 670; }
-    .ledgerly-decision-summary { color: #48576b; font-size: .82rem; line-height: 1.45; margin-top: .45rem; }
+    .ledgerly-decision-heading { color: var(--ledgerly-ink); font-size: .94rem; font-weight: 700; }
+    .ledgerly-decision-summary { color: #46566d; font-size: .84rem; line-height: 1.5; margin-top: .5rem; }
     .ledgerly-recommendation {
         border-top: 1px solid #e9edf2;
         color: #536278;
-        font-size: .78rem;
-        line-height: 1.45;
-        margin-top: .65rem;
-        padding-top: .55rem;
+        font-size: .79rem;
+        line-height: 1.5;
+        margin-top: .75rem;
+        padding-top: .65rem;
     }
     .ledgerly-exceptions {
         background: #fff;
         border: 1px solid var(--ledgerly-line);
-        border-radius: 9px;
-        margin: .75rem 0;
-        padding: .85rem 1rem;
+        border-radius: 11px;
+        margin: .8rem 0;
+        padding: .95rem 1.05rem;
     }
     .ledgerly-exceptions-title {
         color: var(--ledgerly-ink);
@@ -510,7 +725,7 @@ st.markdown(
         font-weight: 650;
         margin-bottom: .45rem;
     }
-    .ledgerly-exception-list { color: #48576b; font-size: .8rem; line-height: 1.5; margin: 0; padding-left: 1.1rem; }
+    .ledgerly-exception-list { color: #43536a; font-size: .81rem; line-height: 1.55; margin: 0; padding-left: 1.1rem; }
     .ledgerly-exception-list li + li { margin-top: .28rem; }
     .ledgerly-checks { margin: .65rem 0 1rem; }
     .ledgerly-checks summary {
@@ -520,39 +735,100 @@ st.markdown(
         font-weight: 620;
         padding: .3rem 0;
     }
-    .ledgerly-upload-intro { color: #586980; font-size: .84rem; line-height: 1.45; margin: 0 0 .7rem; }
-    .ledgerly-upload-heading { color: var(--ledgerly-ink); font-size: .98rem; font-weight: 650; margin: 0 0 .25rem; }
+    .ledgerly-upload-intro { color: #5d6d83; font-size: .84rem; line-height: 1.45; margin: 0 0 .7rem; }
+    .ledgerly-upload-heading { color: var(--ledgerly-ink); font-size: 1rem; font-weight: 680; margin: 0 0 .25rem; }
     .ledgerly-file-info {
-        background: #f7f9fc;
+        background: #f6f8fc;
         border: 1px solid var(--ledgerly-line);
-        border-radius: 8px;
+        border-radius: 11px;
         color: var(--ledgerly-ink);
         display: grid;
         gap: .6rem;
         grid-template-columns: minmax(0, 2fr) 1fr 1fr;
         margin: .55rem 0 .8rem;
-        padding: .7rem .8rem;
+        padding: .8rem .9rem;
     }
     .ledgerly-file-label { color: #64748a; font-size: .68rem; font-weight: 650; margin-bottom: .15rem; }
     .ledgerly-file-value { color: var(--ledgerly-ink); font-size: .79rem; font-weight: 560; overflow-wrap: anywhere; }
     .ledgerly-warning {
         background: var(--ledgerly-amber-soft);
         border: 1px solid #f1e0b9;
-        border-radius: 8px;
+        border-radius: 10px;
         color: #745412;
         font-size: .8rem;
         line-height: 1.45;
         margin: .55rem 0;
         padding: .65rem .8rem;
     }
-    .ledgerly-record-count { color: var(--ledgerly-muted); font-size: .76rem; margin: .5rem 0; }
+    .ledgerly-record-count { color: var(--ledgerly-muted); font-size: .77rem; font-weight: 550; margin: .6rem 0; }
+    .ledgerly-master-kpis {
+        display: grid;
+        gap: .8rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 0 0 1rem;
+    }
+    .ledgerly-master-kpi {
+        background: linear-gradient(135deg, #fff 0%, #f7f4ff 100%);
+        border: 1px solid #e7e2f4;
+        border-radius: 14px;
+        box-shadow: var(--ledgerly-shadow);
+        padding: .9rem 1rem;
+    }
+    .ledgerly-master-kpi-label {
+        color: var(--ledgerly-muted);
+        font-size: .75rem;
+        font-weight: 650;
+    }
+    .ledgerly-master-kpi-value {
+        color: var(--ledgerly-ink);
+        font-size: 1.55rem;
+        font-variant-numeric: tabular-nums;
+        font-weight: 720;
+        letter-spacing: -.05em;
+        margin-top: .28rem;
+    }
+    .ledgerly-master-panel { margin: .9rem 0; }
+    .ledgerly-master-note {
+        background: #f1effb;
+        border: 1px solid #e4e0f5;
+        border-radius: 10px;
+        color: #545274;
+        font-size: .77rem;
+        line-height: 1.45;
+        margin: .5rem 0 .75rem;
+        padding: .62rem .8rem;
+    }
+    .ledgerly-master-table { min-width: 620px; }
+    .ledgerly-master-table.purchase-orders { min-width: 980px; }
+    .ledgerly-master-table td { white-space: nowrap; }
+    .ledgerly-master-table .description-cell {
+        max-width: 19rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ledgerly-master-empty {
+        background: #f8f6fc;
+        border: 1px dashed #d8d2e9;
+        border-radius: 11px;
+        color: var(--ledgerly-muted);
+        padding: 1rem;
+    }
     @media (max-width: 1100px) {
-        .ledgerly-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+        .st-key-ledgerly_dashboard_grid { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 900px) {
         .ledgerly-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 560px) {
+        [data-testid="stMainBlockContainer"] { padding-top: 1.05rem; }
+        .st-key-ledgerly_hero {
+            border-radius: 17px;
+            grid-template-columns: minmax(0, 1fr);
+            padding: 1.35rem;
+        }
+        .ledgerly-hero-title { font-size: 2.65rem; }
+        .ledgerly-hero-tagline { font-size: 1.08rem; }
+        .st-key-ledgerly_hero .stButton { justify-self: start; }
         .ledgerly-kpis { gap: .55rem; }
         .ledgerly-kpi { min-height: 102px; padding: .75rem; }
         .ledgerly-kpi-value { font-size: 1.45rem; }
@@ -595,6 +871,9 @@ st.markdown(
         .ledgerly-activity-table .numeric,
         .ledgerly-activity-table .primary-cell { white-space: normal; }
         .ledgerly-legend { gap: .4rem .55rem; }
+        .ledgerly-master-kpis { gap: .55rem; }
+        .ledgerly-master-kpi { padding: .75rem; }
+        .ledgerly-master-kpi-value { font-size: 1.3rem; }
     }
     @media (max-width: 760px) {
         .ledgerly-history-decision-card { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
@@ -653,6 +932,27 @@ def load_invoice_history():
     return history_data["invoices"], None
 
 
+def load_master_csv(path, columns):
+    """Read master-data rows for display without modifying the source CSV."""
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as csv_file:
+            reader = csv.DictReader(csv_file)
+            headers = reader.fieldnames or []
+            missing = [column for column in columns if column not in headers]
+            if missing:
+                return [], f"{path.name} is missing columns: {', '.join(missing)}."
+            rows = [
+                {
+                    column: str(row.get(column) or "").strip()
+                    for column in columns
+                }
+                for row in reader
+            ]
+    except (OSError, UnicodeError, csv.Error) as exc:
+        return [], str(exc)
+    return rows, None
+
+
 def clear_invoice_history(history_path=HISTORY_PATH):
     """Persist an empty invoice list using the history file's expected structure."""
     Path(history_path).write_text(
@@ -685,6 +985,19 @@ def check_badge(outcome):
     }.get(outcome, ("unknown", "Unknown"))
     return (
         f'<span class="ledgerly-status {status}">{html.escape(label)}</span>'
+    )
+
+
+def master_status_badge(value, positive_status):
+    label = str(value or "Unknown").strip()
+    css_class = (
+        positive_status
+        if label.casefold() == positive_status
+        else "unknown"
+    )
+    return (
+        f'<span class="ledgerly-status {css_class}">'
+        f"{html.escape(label.title())}</span>"
     )
 
 
@@ -1080,10 +1393,29 @@ def show_history_table(records, detailed=False):
 
 
 def show_dashboard(records):
-    show_page_header(
-        "Accounts payable",
-        "Invoice activity and review status at a glance.",
-    )
+    with st.container(key="ledgerly_hero"):
+        st.markdown(
+            """
+<div class="ledgerly-hero-copy">
+  <div class="ledgerly-hero-eyebrow">INTELLIGENT ACCOUNTS PAYABLE</div>
+  <h1 class="ledgerly-hero-title">LEDGERLY</h1>
+  <div class="ledgerly-hero-tagline">Invoice operations, simplified.</div>
+  <p class="ledgerly-hero-description">
+    Extract invoice details with AI, validate them against your vendor and
+    purchase-order records, and manage decisions with a clear audit trail.
+  </p>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Process an invoice",
+            key="ledgerly_hero_process",
+            type="primary",
+            on_click=navigate_to_page,
+            args=("process",),
+        )
+
     counts = {
         decision: sum(record.get("decision") == decision for record in records)
         for decision in DECISIONS
@@ -1187,22 +1519,26 @@ def show_dashboard(records):
             '<div class="ledgerly-empty">No invoice activity yet.</div></section>'
         )
 
-    sidebar_panel = f"""
-<section class="ledgerly-page ledgerly-panel">
-  <div class="ledgerly-panel-heading">
-    <h2 class="ledgerly-panel-title">Processing breakdown</h2>
-  </div>
-  {distribution_markup}
-  <a class="ledgerly-action" href="?page=process">
-    <span class="ledgerly-action-title">Process an invoice</span>
-    <span class="ledgerly-action-arrow" aria-hidden="true">→</span>
-  </a>
-</section>
-"""
-    st.markdown(
-        f'<div class="ledgerly-page ledgerly-dashboard-grid">{activity_markup}{sidebar_panel}</div>',
-        unsafe_allow_html=True,
-    )
+    with st.container(key="ledgerly_dashboard_grid"):
+        with st.container(key="ledgerly_activity_panel"):
+            st.markdown(activity_markup, unsafe_allow_html=True)
+        with st.container(key="ledgerly_breakdown_panel"):
+            st.markdown(
+                f"""
+<div class="ledgerly-panel-heading">
+  <h2 class="ledgerly-panel-title">Processing breakdown</h2>
+</div>
+{distribution_markup}
+""",
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "Process an invoice",
+                key="ledgerly_breakdown_process",
+                use_container_width=True,
+                on_click=navigate_to_page,
+                args=("process",),
+            )
     show_needs_attention(records)
 
 
@@ -1561,6 +1897,140 @@ def show_history(records):
     show_history_table(filtered, detailed=True)
 
 
+def show_master_data_page():
+    show_page_header(
+        "Vendors & Purchase Orders",
+        "Read-only master data currently used by invoice validation.",
+    )
+    vendor_columns = ("vendor_id", "vendor_name", "email", "status")
+    purchase_order_columns = (
+        "po_number",
+        "vendor_id",
+        "description",
+        "quantity",
+        "unit_price",
+        "amount",
+        "tax_rate",
+        "tolerance_percent",
+        "status",
+    )
+    vendors, vendor_error = load_master_csv(VENDORS_PATH, vendor_columns)
+    purchase_orders, purchase_order_error = load_master_csv(
+        PURCHASE_ORDERS_PATH,
+        purchase_order_columns,
+    )
+
+    if vendor_error:
+        st.error(f"Unable to load vendor master data: {vendor_error}")
+    if purchase_order_error:
+        st.error(f"Unable to load purchase-order master data: {purchase_order_error}")
+
+    if not vendor_error and not purchase_order_error:
+        open_purchase_orders = sum(
+            row["status"].casefold() == "open" for row in purchase_orders
+        )
+        st.markdown(
+            f"""
+<section class="ledgerly-page ledgerly-master-kpis">
+  <article class="ledgerly-master-kpi">
+    <div class="ledgerly-master-kpi-label">Vendors in master data</div>
+    <div class="ledgerly-master-kpi-value">{len(vendors):,}</div>
+  </article>
+  <article class="ledgerly-master-kpi">
+    <div class="ledgerly-master-kpi-label">Open purchase orders</div>
+    <div class="ledgerly-master-kpi-value">{open_purchase_orders:,}</div>
+  </article>
+</section>
+""",
+            unsafe_allow_html=True,
+        )
+
+    if not vendor_error:
+        vendor_rows = "".join(
+            "<tr>"
+            f'<td class="primary-cell">{html.escape(row["vendor_id"])}</td>'
+            f"<td>{html.escape(row['vendor_name'])}</td>"
+            f'<td class="ledgerly-master-contact">{html.escape(row["email"])}</td>'
+            f'<td>{master_status_badge(row["status"], "approved")}</td>'
+            "</tr>"
+            for row in vendors
+        )
+        vendor_content = (
+            f"""
+<div class="ledgerly-table-wrap">
+  <table class="ledgerly-table ledgerly-master-table">
+    <thead><tr><th>Vendor ID</th><th>Vendor</th><th>Contact</th><th>Approval status</th></tr></thead>
+    <tbody>{vendor_rows}</tbody>
+  </table>
+</div>
+"""
+            if vendors
+            else '<div class="ledgerly-master-empty">No vendor records are available.</div>'
+        )
+        st.markdown(
+            f"""
+<section class="ledgerly-page ledgerly-panel ledgerly-master-panel">
+  <div class="ledgerly-panel-heading">
+    <h2 class="ledgerly-panel-title">Vendor directory</h2>
+  </div>
+  <div class="ledgerly-master-note">
+    Payment account and IFSC fields are not shown in this overview.
+  </div>
+  {vendor_content}
+</section>
+""",
+            unsafe_allow_html=True,
+        )
+
+    if not purchase_order_error:
+        vendor_names = {
+            row["vendor_id"]: row["vendor_name"]
+            for row in vendors
+        }
+        purchase_order_rows = "".join(
+            "<tr>"
+            f'<td class="primary-cell">{html.escape(row["po_number"])}</td>'
+            f"<td>{html.escape(row['vendor_id'])}</td>"
+            f"<td>{html.escape(vendor_names.get(row['vendor_id'], '—'))}</td>"
+            f'<td class="description-cell" title="{html.escape(row["description"])}">{html.escape(row["description"])}</td>'
+            f'<td class="numeric">{html.escape(row["quantity"])}</td>'
+            f'<td class="numeric">{html.escape(row["unit_price"])}</td>'
+            f'<td class="numeric">{html.escape(row["amount"])}</td>'
+            f'<td class="numeric">{html.escape(row["tax_rate"])}%</td>'
+            f'<td class="numeric">{html.escape(row["tolerance_percent"])}%</td>'
+            f'<td>{master_status_badge(row["status"], "open")}</td>'
+            "</tr>"
+            for row in purchase_orders
+        )
+        purchase_order_content = (
+            f"""
+<div class="ledgerly-table-wrap">
+  <table class="ledgerly-table ledgerly-master-table purchase-orders">
+    <thead><tr>
+      <th>PO number</th><th>Vendor ID</th><th>Vendor</th><th>Description</th>
+      <th>Quantity</th><th>Unit price</th><th>Amount (pre-tax)</th>
+      <th>GST</th><th>Tolerance</th><th>Status</th>
+    </tr></thead>
+    <tbody>{purchase_order_rows}</tbody>
+  </table>
+</div>
+"""
+            if purchase_orders
+            else '<div class="ledgerly-master-empty">No purchase orders are available.</div>'
+        )
+        st.markdown(
+            f"""
+<section class="ledgerly-page ledgerly-panel ledgerly-master-panel">
+  <div class="ledgerly-panel-heading">
+    <h2 class="ledgerly-panel-title">Purchase order register</h2>
+  </div>
+  {purchase_order_content}
+</section>
+""",
+            unsafe_allow_html=True,
+        )
+
+
 def navigate_to_page(page):
     st.query_params["page"] = page
 
@@ -1570,6 +2040,7 @@ def show_sidebar(page):
         ("overview", "Overview", "⌂"),
         ("process", "Process invoice", "+"),
         ("history", "Invoice history", "≡"),
+        ("master_data", "Vendors & POs", "▦"),
     )
     st.sidebar.markdown(
         """
@@ -1609,7 +2080,7 @@ def show_sidebar(page):
 def main():
     records, history_error = load_invoice_history()
     page = st.query_params.get("page", "overview")
-    if page not in {"overview", "process", "history"}:
+    if page not in {"overview", "process", "history", "master_data"}:
         page = "overview"
     show_sidebar(page)
 
@@ -1620,6 +2091,8 @@ def main():
         show_upload()
     elif page == "history":
         show_history(records)
+    elif page == "master_data":
+        show_master_data_page()
     else:
         show_dashboard(records)
 

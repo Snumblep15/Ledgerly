@@ -13,6 +13,80 @@ import invoice_workflow
 
 
 class InvoiceAppReliabilityTests(unittest.TestCase):
+    def test_overview_shows_brand_hero_and_process_action(self):
+        app = AppTest.from_file("app.py")
+        app.query_params["page"] = "overview"
+        app.run(timeout=30)
+
+        rendered = "\n".join(item.value for item in app.markdown)
+        self.assertIn("INTELLIGENT ACCOUNTS PAYABLE", rendered)
+        self.assertIn("LEDGERLY", rendered)
+        self.assertIn("Invoice operations, simplified.", rendered)
+
+        hero_action = next(
+            button for button in app.button if button.label == "Process an invoice"
+        )
+        hero_action.click().run(timeout=30)
+        self.assertEqual(app.query_params["page"], "process")
+        self.assertFalse(app.exception)
+
+    def test_processing_breakdown_action_uses_internal_navigation(self):
+        app = AppTest.from_file("app.py")
+        app.query_params["page"] = "overview"
+        app.run(timeout=30)
+
+        breakdown_action = next(
+            button
+            for button in app.button
+            if button.key == "ledgerly_breakdown_process"
+        )
+        breakdown_action.click().run(timeout=30)
+
+        self.assertEqual(app.query_params["page"], "process")
+        self.assertFalse(app.exception)
+
+    def test_master_data_page_renders_read_only_csv_values(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            temporary_root = Path(temporary_directory)
+            data_directory = temporary_root / "data"
+            data_directory.mkdir()
+            vendors_path = data_directory / "vendors.csv"
+            purchase_orders_path = data_directory / "purchase_orders.csv"
+            vendors_csv = (
+                "vendor_id,vendor_name,email,bank_account,ifsc_code,status\n"
+                "V900,Demo Vendor,ap@example.test,123456789012,TEST0000900,approved\n"
+            )
+            purchase_orders_csv = (
+                "po_number,vendor_id,description,quantity,unit_price,amount,"
+                "tax_rate,tolerance_percent,status\n"
+                "PO-900,V900,Demo materials,2,50,100,18,0,open\n"
+            )
+            vendors_path.write_text(vendors_csv, encoding="utf-8")
+            purchase_orders_path.write_text(purchase_orders_csv, encoding="utf-8")
+            temporary_app = temporary_root / "app.py"
+            shutil.copyfile(Path(__file__).resolve().parent / "app.py", temporary_app)
+
+            app = AppTest.from_file(str(temporary_app))
+            app.query_params["page"] = "master_data"
+            app.run(timeout=30)
+
+            rendered = "\n".join(item.value for item in app.markdown)
+            self.assertFalse(app.exception)
+            self.assertIn("Vendor directory", rendered)
+            self.assertIn("Purchase order register", rendered)
+            self.assertIn("Demo Vendor", rendered)
+            self.assertIn("PO-900", rendered)
+            self.assertIn("100", rendered)
+            self.assertIn("Vendors in master data", rendered)
+            self.assertIn("Open purchase orders", rendered)
+            self.assertNotIn("123456789012", rendered)
+            self.assertNotIn("TEST0000900", rendered)
+            self.assertEqual(vendors_path.read_text(encoding="utf-8"), vendors_csv)
+            self.assertEqual(
+                purchase_orders_path.read_text(encoding="utf-8"),
+                purchase_orders_csv,
+            )
+
     def test_clear_history_requires_confirmation_and_preserves_json_structure(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_root = Path(temporary_directory)
