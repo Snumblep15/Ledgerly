@@ -1,0 +1,6 @@
+vendor_id,vendor_name,email,bank_account,ifsc_code,status
+V001,Harbor Office Supply,accounts@harboroffice.example,110000100001,FCTN0001001,approved
+V002,Northline IT Systems,billing@northlineit.example,110000200002,FCTN0002002,approved
+V003,Redwagon Logistics,ap@redwagonlogistics.example,110000300003,FCTN0003003,approved
+V004,Clearpath Consulting,invoices@clearpathconsulting.example,110000400004,FCTN0004004,approved
+V005,Brightfield Facilities,payables@brightfieldfacilities.example,110000500005,FCTN0005005,approved

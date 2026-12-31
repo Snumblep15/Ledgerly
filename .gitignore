@@ -1,0 +1,22 @@
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Local credentials
+.streamlit/secrets.toml
+**/secrets.toml
+.env
+.env.*
+!.env.example
+**/secrets.json
+**/secrets.yaml
+**/secrets.yml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local invoice audit data
+data/invoice_history.json

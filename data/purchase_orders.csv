@@ -1,0 +1,9 @@
+po_number,vendor_id,description,quantity,unit_price,amount,tax_rate,tolerance_percent,status
+PO-1001,V001,A4 copy paper,20,850,17000,18,0,open
+PO-1002,V001,Ergonomic office chairs,8,5400,43200,18,2,open
+PO-1003,V002,Laptop computers for two shipments,20,58500,1170000,18,0,open
+PO-1004,V002,24-port network switches,5,12600,63000,18,0,open
+PO-1005,V003,Intercity pallet freight,15,2200,33000,18,0,open
+PO-1006,V003,Same-day courier runs,30,450,13500,18,0,open
+PO-1007,V004,Accounts payable process review,40,2500,100000,18,0,open
+PO-1008,V005,Quarterly HVAC maintenance,1,68000,68000,18,0,open
